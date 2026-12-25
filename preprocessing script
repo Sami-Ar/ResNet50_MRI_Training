@@ -12,7 +12,7 @@ def load(cell):
         a = a[..., :3].mean(axis=2)
     a = np.array(Image.fromarray(a).resize((128, 128), Image.BILINEAR))
     return (a - a.min()) / (a.max() - a.min() + 1e-8)  # scale to 0-1
-df = pd.read_parquet("/kaggle/input/datasets/sami228/mri-data/train-00000-of-00001.parquet")
+df = pd.read_parquet("file path")
 print(df)
 df = df.drop(columns=['slice_id', 'mask'])
 print(df)
