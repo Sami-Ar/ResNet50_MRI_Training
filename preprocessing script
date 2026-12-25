@@ -1,0 +1,24 @@
+#preprocessing script
+import numpy as np # linear algebra
+import pandas as pd # data processing, CSV file I/O (e.g. pd.read_csv)
+import pyarrow
+import io
+import numpy as np
+from PIL import Image
+
+def load(cell):
+    a = np.array(Image.open(io.BytesIO(cell['bytes'])), dtype=np.float32)
+    if a.ndim == 3:
+        a = a[..., :3].mean(axis=2)
+    a = np.array(Image.fromarray(a).resize((128, 128), Image.BILINEAR))
+    return (a - a.min()) / (a.max() - a.min() + 1e-8)  # scale to 0-1
+df = pd.read_parquet("/kaggle/input/datasets/sami228/mri-data/train-00000-of-00001.parquet")
+print(df)
+df = df.drop(columns=['slice_id', 'mask'])
+print(df)
+
+pid = df['patient_id'].to_numpy().astype(str)
+x = np.stack([load(c) for c in df['image']])
+y = df['label'].to_numpy().astype(int) 
+
+np.savez_compressed('MRI-Data-processed.npz', x=x, y=y, pid=pid)
