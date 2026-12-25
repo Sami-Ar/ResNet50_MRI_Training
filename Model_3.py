@@ -2,7 +2,6 @@ import numpy as np
 import pandas as pd 
 import keras
 from keras.models import Sequential
-from sklearn.utils.class_weight import compute_class_weight
 from keras.layers import Conv2D,Flatten,Dense, GlobalAveragePooling2D,MaxPooling2D,BatchNormalization,ReLU,Add
 from keras.callbacks import ModelCheckpoint, EarlyStopping
 from sklearn.metrics import(accuracy_score, precision_score, recall_score,
@@ -12,14 +11,29 @@ import matplotlib.pyplot as plt
 import pickle
 from sklearn.model_selection import train_test_split
 from sklearn.utils import shuffle
+from sklearn.model_selection import GroupShuffleSplit
+from sklearn.utils.class_weight import compute_class_weight
+# Loading the variables
 
-# Load the variables
-data = np.load('Brain_Tumor_Preprocessed.npz')
-X_train = data['X_train']
-y_train = data['y_train'] - 1
-X_test = data['X_test']
-y_test = data['y_test'] - 1
+data = np.load('/kaggle/input/datasets/sami228/mri-data-processed-npz/MRI-Data-processed.npz')
+x = data['x'][..., np.newaxis]   # (3064, 128, 128, 1)
+y = data['y'] - 1                # 1-3 becomes 0-2
+pid = data['pid']
 
+def split(idx, size):
+    gss = GroupShuffleSplit(n_splits=1, test_size=size, random_state=42)
+    a, b = next(gss.split(idx, groups=pid[idx]))
+    return idx[a], idx[b]
+
+train_idx, test_idx = split(np.arange(len(y)), 0.2)
+train_idx, val_idx = split(train_idx, 0.1)
+
+X_tr, y_tr = x[train_idx], y[train_idx]
+X_val, y_val = x[val_idx], y[val_idx]
+X_test, y_test = x[test_idx], y[test_idx]
+
+for name, i in [('train', train_idx), ('val', val_idx), ('test', test_idx)]:
+    print(name, len(i), 'images,', len(set(pid[i])), 'patients, classes:', np.bincount(y[i], minlength=3))
 
 def block(x, filters, stride=1, project=False):
     shortcut = x
@@ -38,11 +52,10 @@ def block(x, filters, stride=1, project=False):
 
     x = Add()([x, shortcut])
     return ReLU()(x) 
-backup = keras.callbacks.BackupAndRestore(backup_dir='backup_augmented')   
-keras.utils.set_random_seed(0) # then 1, then 2 for the other runs
+backup = keras.callbacks.BackupAndRestore(backup_dir='backup_augmented')    
+keras.utils.set_random_seed(0)   
 
-
-# layer 1
+# layer 1 (inputs)
 inputs = keras.Input(shape=(128, 128, 1))
 x = Conv2D(64, 7, strides=2, padding='same')(inputs)   
 x = BatchNormalization()(x)
@@ -97,7 +110,7 @@ x = block(x, 512, stride=1, project=False)
 # layer 17
 x = block(x, 512, stride=1, project=False)
 
-# For classification 
+# For outputs
 x = GlobalAveragePooling2D()(x) 
 outputs = Dense(3, activation='softmax')(x)
 model = keras.Model(inputs, outputs)
@@ -107,6 +120,8 @@ model = keras.Model(inputs, outputs)
 model.compile(loss= 'sparse_categorical_crossentropy', optimizer='Adam', metrics = ['accuracy'])
 
 #model.summary()
+#saving the model if it stops
+
 checkpoint = ModelCheckpoint(
     'best_model.keras',        
     monitor='val_loss',       
@@ -119,12 +134,6 @@ early_stop = EarlyStopping(
     patience=8,                # stop after 8 epochs with no improvement
     restore_best_weights=True  # put the best weights back in the model at the end
 )
-
-# Training the model
-X_tr, X_val, y_tr, y_val = train_test_split(
-    X_train, y_train, test_size=0.1, stratify=y_train, random_state=42
-)
-
 if X_tr.ndim == 3:                      
     X_tr = X_tr[..., np.newaxis]
 X_tr = X_tr.astype('float32')
@@ -155,7 +164,7 @@ print(np.bincount(y_tr))
 history = model.fit(X_tr, y_tr, epochs=20,
                     validation_data=(X_val, y_val),
                     callbacks=[checkpoint, early_stop, backup])
-# Save the history variable
+# Save the history 
 with open('history.pkl', 'wb') as f:
     pickle.dump(history.history, f)
 
@@ -166,9 +175,12 @@ model.save('my_model.keras')
 y_prob = model.predict(X_test)
 y_pred = np.argmax(y_prob, axis=1)
 
+#setting label names
+
 labels = [0, 1, 2]
 class_names = ['Meningioma', 'Glioma', 'Pituitary']   
 
+#printing the results
 print("Accuracy :", accuracy_score(y_test, y_pred))
 print("Precision:", precision_score(y_test, y_pred, average='macro', labels=labels, zero_division=0))
 print("Recall   :", recall_score(y_test, y_pred, average='macro', labels=labels, zero_division=0))
