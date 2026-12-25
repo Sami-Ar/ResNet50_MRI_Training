@@ -11,14 +11,28 @@ import matplotlib.pyplot as plt
 import pickle
 from sklearn.model_selection import train_test_split
 from sklearn.utils import shuffle
-
+from sklearn.model_selection import GroupShuffleSplit
 # Loading the variables
-data = np.load('Brain_Tumor_Preprocessed.npz')
-X_train = data['X_train']
-y_train = data['y_train'] - 1
-X_test = data['X_test']
-y_test = data['y_test'] - 1
+#shuffing by pid so we dont get the same patient twice
+data = np.load('/kaggle/input/datasets/sami228/mri-data-processed-npz/MRI-Data-processed.npz')
+x = data['x'][..., np.newaxis]   # (3064, 128, 128, 1)
+y = data['y'] - 1                # 1-3 becomes 0-2
+pid = data['pid']
 
+def split(idx, size):
+    gss = GroupShuffleSplit(n_splits=1, test_size=size, random_state=42)
+    a, b = next(gss.split(idx, groups=pid[idx]))
+    return idx[a], idx[b]
+
+train_idx, test_idx = split(np.arange(len(y)), 0.2)
+train_idx, val_idx = split(train_idx, 0.1)
+
+X_tr, y_tr = x[train_idx], y[train_idx]
+X_val, y_val = x[val_idx], y[val_idx]
+X_test, y_test = x[test_idx], y[test_idx]
+
+for name, i in [('train', train_idx), ('val', val_idx), ('test', test_idx)]:
+    print(name, len(i), 'images,', len(set(pid[i])), 'patients, classes:', np.bincount(y[i], minlength=3))
 
 def block(x, filters, stride=1, project=False):
     shortcut = x
@@ -120,10 +134,6 @@ early_stop = EarlyStopping(
     restore_best_weights=True  # put the best weights back in the model at the end
 )
 
-# Training the model we split the data itno 90% train and 10% test
-X_tr, X_val, y_tr, y_val = train_test_split(
-    X_train, y_train, test_size=0.1, stratify=y_train, random_state=42
-)
 
 history = model.fit(X_tr, y_tr,
                     epochs=20,
