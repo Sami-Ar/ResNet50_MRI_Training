@@ -14,7 +14,7 @@ from sklearn.utils import shuffle
 from sklearn.model_selection import GroupShuffleSplit
 # Loading the variables
 #shuffing by pid so we dont get the same patient twice
-data = np.load('/kaggle/input/datasets/sami228/mri-data-processed-npz/MRI-Data-processed.npz')
+data = np.load('MRI-Data-processed.npz')
 x = data['x'][..., np.newaxis]   # (3064, 128, 128, 1)
 y = data['y'] - 1                # 1-3 becomes 0-2
 pid = data['pid']
